@@ -106,8 +106,17 @@ export function staticVersion(profile) {
 }
 
 /** 캐릭터 1명 원본 응답 묶음 → CharacterDetail */
+/** 특성 그룹 1개 → 트리별 포인트·찍은 특성 */
+const groupTalents = (g) => (g?.specializations ?? []).map((x) => ({
+  specId: x.specialization?.id, specName: x.specialization_name, points: x.spent_points,
+  picks: (x.talents ?? []).map((t) => ({ talentId: t.talent?.id, rank: t.talent_rank })),
+}));
+
 export function buildCharacter({ profile: p, equipment: eq, statistics: st, specializations: sp, media: md, appearance: ap, professions: pr, questsDone: qd }, { rank, items, slug }) {
   const act = sp?.specialization_groups?.find((g) => g.is_active);
+  // 부특성(이중 특성의 비활성 그룹) — 그룹이 없거나 포인트를 하나도 안 찍었으면 null
+  const sec = groupTalents(sp?.specialization_groups?.find((g) => !g.is_active));
+  const talents2 = sec.some((s) => s.points > 0) ? sec : null;
   return {
     id: p.id, name: p.name, surname: p.surname, slug: slug ?? `${p.name}-${p.surname}`.toLowerCase(), level: p.level, rank,
     classId: p.character_class?.id, className: p.character_class?.name, raceId: p.race?.id, raceName: p.race?.name,
@@ -118,10 +127,8 @@ export function buildCharacter({ profile: p, equipment: eq, statistics: st, spec
     wowAvatar: md?.assets?.find((a) => a.key === "avatar")?.value ?? null,
     render: md?.assets?.find((a) => a.key === "main-raw")?.value ?? null,
     spec: (act?.specializations ?? []).map((x) => ({ name: x.specialization_name ?? x.specialization?.name, points: x.spent_points })),
-    talents: (act?.specializations ?? []).map((x) => ({
-      specId: x.specialization?.id, specName: x.specialization_name, points: x.spent_points,
-      picks: (x.talents ?? []).map((t) => ({ talentId: t.talent?.id, rank: t.talent_rank })),
-    })),
+    talents: groupTalents(act),
+    talents2,
     stats: st ? flatStats(st) : null,
     equipment: parseEquip(eq, items),
     professions: parseProfessions(pr),
@@ -152,7 +159,8 @@ export function indexEntry(m, c) {
   return withStreamer({
     id: m.id, name: m.name, surname: m.surname, slug: m.slug,
     level: c?.level ?? m.level, classId: m.classId, raceId: m.raceId, rank: m.rank,
-    avatar: c?.avatar ?? null, spec: c ? topSpec(c) : null, has: !!c,
+    avatar: c?.avatar ?? null, spec: c ? topSpec(c) : null,
+    spec2: c?.talents2 ? topSpec({ talents: c.talents2 }) : null, has: !!c,
   });
 }
 

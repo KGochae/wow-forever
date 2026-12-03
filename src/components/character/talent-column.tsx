@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useItemTooltip } from "@/components/common/item-tooltip";
-import { specBg, type CharacterDetail, type TalentNode, type TalentSpecTree } from "@/lib/wow";
+import { specBg, topSpec, type CharacterDetail, type TalentNode, type TalentSpecTree } from "@/lib/wow";
 import { useClassTalents } from "@/lib/use-guild-data";
 
 
@@ -134,23 +134,25 @@ function Tree({ tree, points, ranks, classId }: { tree: TalentSpecTree; points: 
 export function TalentColumn({ c }: { c?: CharacterDetail }) {
   const [tab, setTab] = useState<"active" | "secondary">("active");
   const classTrees = useClassTalents(c?.classId);
+  // 선택한 탭의 특성 그룹 (부특성: 수집 전 데이터면 undefined, 없으면 null)
+  const group = tab === "active" ? c?.talents : c?.talents2;
 
   // talentId → rank, specId → points
   const { ranks, points } = useMemo(() => {
     const ranks = new Map<number, number>(), points = new Map<number, number>();
-    for (const s of c?.talents ?? []) {
+    for (const s of group ?? []) {
       points.set(s.specId, s.points);
       for (const p of s.picks) ranks.set(p.talentId, p.rank);
     }
     return { ranks, points };
-  }, [c]);
+  }, [group]);
 
   // 포인트 많은 트리부터 (WEB_PROJECT와 동일)
   const trees = useMemo(
     () => [...(classTrees?.specs ?? [])].sort((a, b) => (points.get(b.specId) ?? 0) - (points.get(a.specId) ?? 0)),
     [classTrees, points]
   );
-  const activeName = c?.talents?.[0]?.specName;
+  const tabName = { active: topSpec({ talents: c?.talents }), secondary: topSpec({ talents: c?.talents2 ?? undefined }) };
   const total = [...points.values()].reduce((a, b) => a + b, 0);
 
   return (
@@ -165,18 +167,20 @@ export function TalentColumn({ c }: { c?: CharacterDetail }) {
             className={cn("relative rounded-t px-2.5 pb-2 pt-1 text-fl-sm font-bold transition-colors", tab === t ? "text-tx1" : "text-tx3 hover:text-tx2")}
           >
             {t === "active" ? "Active" : "Secondary"}
-            {t === "active" && activeName && <span className="ml-1 text-fl-2xs font-semibold text-tx3">{activeName}</span>}
+            {tabName[t] && <span className="ml-1 text-fl-2xs font-semibold text-tx3">{tabName[t]}</span>}
             {tab === t && <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-tx1" />}
           </button>
         ))}
-        {tab === "active" && total > 0 && <span className="mb-2 ml-auto pr-1 text-fl-2xs font-bold text-tx3">총 {total}pts</span>}
+        {total > 0 && <span className="mb-2 ml-auto pr-1 text-fl-2xs font-bold text-tx3">총 {total}pts</span>}
       </div>
 
       <div key={`${c?.id}-${tab}`} className="talent-scroll min-h-0 flex-1 space-y-3 overflow-y-auto p-2">
-        {tab === "secondary" ? (
-          <Placeholder text="보조 특성 정보 없음 (API에 비활성 그룹 미제공)" />
-        ) : !c ? (
+        {!c ? (
           <Placeholder text="데이터 수집 불가" />
+        ) : tab === "secondary" && c.talents2 === undefined ? (
+          <Placeholder text="부특성 정보 수집 전 (다음 갱신 후 표시)" />
+        ) : tab === "secondary" && !c.talents2 ? (
+          <Placeholder text="부특성 없음" />
         ) : !classTrees ? (
           <div className="flex h-24 items-center justify-center"><div className="spin" /></div>
         ) : (

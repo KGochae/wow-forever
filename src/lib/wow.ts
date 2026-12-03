@@ -60,7 +60,8 @@ export interface Member {
   rank: number;
   avatar?: string | null; // index.json (사이드바용 경량 데이터)
   spec?: string | null;   // 대표 특성 (포인트 최다)
-  has?: boolean;          // 상세 데이터(chars/{id}.json) 존재 여부
+  spec2?: string | null;  // 부특성(비활성 그룹)의 대표 특성
+  has?: boolean;         // 상세 데이터(chars/{id}.json) 존재 여부
   streamer?: { name: string; soop: string } | null; // 스트리머 (avatar = 스트리머 사진)
 }
 
@@ -153,6 +154,8 @@ export interface CharacterDetail {
   render: string;
   spec: { name: string; points: number }[];
   talents?: CharTalentSpec[];
+  /** 부특성 (이중 특성의 비활성 그룹) — 없거나 0포인트면 null, 수집 전 데이터면 undefined */
+  talents2?: CharTalentSpec[] | null;
   stats: FlatStats | null;
   rank?: number;
   appearance?: { gender: string; customizations: { option: number; choice: number; order: number }[] } | null;
