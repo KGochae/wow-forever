@@ -9,3 +9,4 @@
    - `성물:` 부위 → `RELIC` 키 (inventoryType 28). 원거리(RANGED)에서는 28을 뺐다.
    - 드루이드 feral-dps → `야성`, feral-tank → `야성(곰)` (특성 트리가 같아 사이트 기본 표시는 `야성`만).
    - 미매칭 0개. 애드온 이름표에 없는 이름은 wowf.io 검색 API `https://wowf.io/api/search?q=이름` (JSON rows[].id, 웹 조회 도구로 읽음)으로 ID를 찾아 `MANUAL`에 넣는다.
+   - 같은 이름의 다른 아이템은 목록에 `이름#ID`로 직접 지정 (예: 11.txt 야성(곰) `야성의 우상#23198` = Idol of Brutality, 야성 딜은 22397 Idol of Ferocity).

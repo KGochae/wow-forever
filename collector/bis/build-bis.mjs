@@ -26,7 +26,10 @@ for (const line of fs.readFileSync(listFile, "utf8").split(/\r?\n/)) {
   if (line.startsWith("SPEC ")) { spec = line.slice(5).trim(); out[spec] = {}; continue; }
   const m = line.match(/^(\S+):\s*(.+)$/); if (!m) continue;
   const [key, inv] = SLOT[m[1]];
-  out[spec][key] = m[2].split("|").map((s) => s.trim()).map((name, i) => {
+  out[spec][key] = m[2].split("|").map((s) => s.trim()).map((raw, i) => {
+    // "이름#ID" = 같은 이름의 다른 아이템을 직접 지정 (예: 야성의 우상#23198 = 곰 성물 Idol of Brutality)
+    const [name, forced] = raw.split("#");
+    if (forced) return +forced;
     const ids = names.get(name) ?? [];
     const fit = ids.filter((id) => okClass(id) && (!slotOf.has(id) || inv.includes(slotOf.get(id))));
     const pick = fit.length ? fit : ids;
