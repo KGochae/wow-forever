@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronLeft, Crown, Video } from "lucide-react";
-import { CLASS_INFO, RANK_BADGE, RANK_COLOR, RANK_ICON, type Member } from "@/lib/wow";
+import { CLASS_INFO, NO_API_LABEL, RANK_BADGE, RANK_COLOR, RANK_ICON, type Member } from "@/lib/wow";
 import { WowBaseballMark } from "@/components/common/baseball-icon";
 import { cn } from "@/lib/utils";
 
@@ -81,7 +81,7 @@ export function MemberList({ members, selectedId, avatars, missing, specs, onSel
               </span>
               <span className="truncate text-[.76em] text-tx3">
                 {none ? (
-                  <span className="text-tx3">데이터 수집 불가</span>
+                  <span className="text-tx3">{NO_API_LABEL}</span>
                 ) : (
                   <>
                     <span className={specs?.get(m.id) ? "font-semibold text-tx2" : "text-tx3"}>{specs?.get(m.id) ?? "알 수 없음"}</span>

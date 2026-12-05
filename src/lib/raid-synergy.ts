@@ -77,8 +77,11 @@ export const SPEC_OPTIONS: Record<number, SpecOption[]> = {
   11: [o("balance", "조화", "caster"), o("feral", "야성", "physical", "야성딜"), o("bear", "야성", "tank", "야성탱"), o("resto", "회복", "healer")],
 };
 export const specOption = (classId: number, key?: string | null) => SPEC_OPTIONS[classId]?.find((s) => s.key === key);
-/** 수집된 대표 특성 → 기본 선택지 (모르면 undefined) */
-export const defaultSpecKey = (m: Pick<Member, "classId" | "spec">) => SPEC_OPTIONS[m.classId]?.find((s) => s.spec === m.spec)?.key;
+/** 수집된 대표 특성 → 기본 선택지 (모르면 undefined) — 같은 특성에 선택지가 여럿이면(드루이드 야성) 탱커 우선 = 야성탱 */
+export const defaultSpecKey = (m: Pick<Member, "classId" | "spec">) => {
+  const opts = SPEC_OPTIONS[m.classId]?.filter((s) => s.spec === m.spec) ?? [];
+  return (opts.find((s) => s.role === "tank") ?? opts[0])?.key;
+};
 
 /** 직업 아이콘 (zamimg) */
 const CLASS_EN: Record<number, string> = { 1: "warrior", 2: "paladin", 3: "hunter", 4: "rogue", 5: "priest", 7: "shaman", 8: "mage", 9: "warlock", 11: "druid" };

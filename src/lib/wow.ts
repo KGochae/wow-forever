@@ -15,6 +15,9 @@ export const CLASS_INFO: Record<number, { name: string; color: string }> = {
   11: { name: "드루이드", color: "#ff7c0a" },
 };
 
+/** 상세 데이터를 받을 수 없는 멤버(Blizzard API 비공개 등) 표시 문구 — 캐릭터 뷰어·레이드 구성 공통 */
+export const NO_API_LABEL = "[API 권한이 없음]";
+
 /** 직업 id 정렬 — 한글 이름순 (모든 직업 필터 공통) */
 export const byClassName = (a: number, b: number) =>
   (CLASS_INFO[a]?.name ?? String(a)).localeCompare(CLASS_INFO[b]?.name ?? String(b), "ko");

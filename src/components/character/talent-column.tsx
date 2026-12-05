@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useItemTooltip } from "@/components/common/item-tooltip";
-import { specBg, topSpec, type CharacterDetail, type TalentNode, type TalentSpecTree } from "@/lib/wow";
+import { NO_API_LABEL, specBg, topSpec, type CharacterDetail, type TalentNode, type TalentSpecTree } from "@/lib/wow";
 import { useClassTalents } from "@/lib/use-guild-data";
 
 
@@ -176,7 +176,7 @@ export function TalentColumn({ c }: { c?: CharacterDetail }) {
 
       <div key={`${c?.id}-${tab}`} className="talent-scroll min-h-0 flex-1 space-y-3 overflow-y-auto p-2">
         {!c ? (
-          <Placeholder text="데이터 수집 불가" />
+          <Placeholder text={NO_API_LABEL} />
         ) : tab === "secondary" && c.talents2 === undefined ? (
           <Placeholder text="부특성 정보 수집 전 (다음 갱신 후 표시)" />
         ) : tab === "secondary" && !c.talents2 ? (

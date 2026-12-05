@@ -7,10 +7,14 @@ import { QUALITY_COLOR, iconUrl, type EquipItem } from "@/lib/wow";
  * WEB_PROJECT #tooltip 처럼 커서를 따라다니는 툴팁.
  * 아이템(EquipItem) 또는 임의 내용(ReactNode)을 표시.
  */
-type Content = { kind: "item"; item: EquipItem } | { kind: "node"; key: string; node: ReactNode };
+/** badge: 툴팁 맨 아래 배지 (BiS #1 등) · side: 툴팁 옆 별도 패널 (WEB_PROJECT 직업별 보유 현황) */
+export interface ItemTipOpts { badge?: ReactNode; side?: ReactNode }
+type Content = { kind: "item"; item: EquipItem; extra?: ReactNode; opts?: ItemTipOpts } | { kind: "node"; key: string; node: ReactNode; width?: number };
 interface Ctx {
-  show: (item: EquipItem, e: React.MouseEvent) => void;
-  showNode: (key: string, node: ReactNode, e: React.MouseEvent) => void;
+  /** extra: 아이템 정보 아래(아이템 ID 위)에 덧붙일 내용 — BiS 순위 등 */
+  show: (item: EquipItem, e: React.MouseEvent, extra?: ReactNode, opts?: ItemTipOpts) => void;
+  /** width: 기본 290px (짧은 내용은 좁게) */
+  showNode: (key: string, node: ReactNode, e: React.MouseEvent, width?: number) => void;
   move: (e: React.MouseEvent) => void;
   hide: () => void;
 }
@@ -36,8 +40,12 @@ export function ItemTooltipProvider({ children }: { children: ReactNode }) {
     setPos({ x, y });
   };
   const top = typeof window === "undefined" ? pos.y : Math.max(8, Math.min(pos.y, window.innerHeight - height - 8));
-  const show = useCallback((item: EquipItem, e: React.MouseEvent) => { setContent({ kind: "item", item }); place(e); }, []);
-  const showNode = useCallback((key: string, node: ReactNode, e: React.MouseEvent) => { setContent({ kind: "node", key, node }); place(e); }, []);
+  const show = useCallback((item: EquipItem, e: React.MouseEvent, extra?: ReactNode, opts?: ItemTipOpts) => { setContent({ kind: "item", item, extra, opts }); place(e); }, []);
+  // 옆 패널: 툴팁 오른쪽(8px 간격), 화면을 넘치면 왼쪽
+  const SIDE_W = 180;
+  const side = content?.kind === "item" ? content.opts?.side : undefined;
+  const sideX = typeof window !== "undefined" && pos.x + 290 + 8 + SIDE_W > window.innerWidth ? pos.x - SIDE_W - 8 : pos.x + 290 + 8;
+  const showNode = useCallback((key: string, node: ReactNode, e: React.MouseEvent, width?: number) => { setContent({ kind: "node", key, node, width }); place(e); }, []);
   const move = useCallback((e: React.MouseEvent) => place(e), []);
   const hide = useCallback(() => setContent(null), []);
 
@@ -49,9 +57,14 @@ export function ItemTooltipProvider({ children }: { children: ReactNode }) {
           key={content.kind === "item" ? content.item.itemId : content.key}
           ref={boxRef}
           className="wow-tooltip"
-          style={{ left: pos.x, top, width: 290 }}
+          style={{ left: pos.x, top, width: content.kind === "node" ? content.width ?? 290 : 290 }}
         >
-          {content.kind === "item" ? <ItemBody item={content.item} /> : content.node}
+          {content.kind === "item" ? <ItemBody item={content.item} extra={content.extra} badge={content.opts?.badge} /> : content.node}
+        </div>
+      )}
+      {side && (
+        <div className="wow-tooltip" style={{ left: Math.max(6, sideX), top, width: SIDE_W }}>
+          {side}
         </div>
       )}
     </TooltipCtx.Provider>
@@ -59,7 +72,7 @@ export function ItemTooltipProvider({ children }: { children: ReactNode }) {
 }
 
 /** 게임 툴팁 순서: 이름 → 아이템레벨 → 귀속 → 부위/종류 → 무기/방어도 → 스탯 → 마법부여 → 효과 → 설명 → 세트 → 요구레벨 (판매가·내구도는 표시 안 함) */
-function ItemBody({ item }: { item: EquipItem }) {
+function ItemBody({ item, extra, badge }: { item: EquipItem; extra?: ReactNode; badge?: ReactNode }) {
   const w = item.weapon;
   return (
     <div className="text-[13.5px] leading-[1.45]">
@@ -122,7 +135,10 @@ function ItemBody({ item }: { item: EquipItem }) {
         </div>
       )}
       {item.requiredLevel != null && <div className="mt-1 text-tx">최소 요구 레벨 {item.requiredLevel}</div>}
+      {extra}
       <div className="mt-1.5 border-t border-line2 pt-1 text-[11px] text-tx3">아이템 ID {item.itemId}</div>
+      {/* BiS 배지 (WEB_PROJECT 모양) — 툴팁 맨 아래 */}
+      {badge && <div className="-ml-[5px] mt-1 flex flex-col items-start gap-1">{badge}</div>}
     </div>
   );
 }

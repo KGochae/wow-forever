@@ -5,7 +5,7 @@ import { ChevronRight, HelpCircle, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useItemTooltip } from "@/components/common/item-tooltip";
 import { useMounted } from "@/components/common/use-mounted";
-import { classColor, num, type CharacterDetail } from "@/lib/wow";
+import { NO_API_LABEL, classColor, num, type CharacterDetail } from "@/lib/wow";
 import { fmtStat, statPages, type StatDef } from "@/lib/stats-config";
 import { ProfessionSection } from "@/components/character/profession-section";
 import { HoverTip } from "@/components/common/hover-tip";
@@ -312,7 +312,7 @@ function PanelHd({ debuffed = false }: { debuffed?: boolean }) {
   );
 }
 
-export function Empty({ text = "데이터 수집 불가" }: { text?: string }) {
+export function Empty({ text = NO_API_LABEL }: { text?: string }) {
   return (
     <div className="flex h-24 flex-col items-center justify-center gap-2 rounded-md border border-dashed border-line2 text-fl-xs text-tx3">
       {text}

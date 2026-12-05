@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { CharacterDetail, ClassTalents, Member } from "@/lib/wow";
 import { API_BASE, DATA_BASE } from "@/lib/config";
 import { avatarThumb } from "@/lib/avatar";
+import { applyCharacterGear } from "@/lib/bis";
 
 /**
  * 데이터 로딩 전략 (경량화)
@@ -75,6 +76,7 @@ export async function refreshCharacter(id: number, slug: string): Promise<Refres
     charCache.set(c.id, Promise.resolve(c));
     indexPromise = null; // 다음 화면(길드 통계 등)에서 index를 다시 받아 updatedAt으로 rank.json도 새로 받게
     charListeners.forEach((f) => f(c.id, c));
+    applyCharacterGear(c); // 툴팁 직업별 보유 현황도 즉시 반영
     return { ok: true, character: c };
   } catch {
     return { ok: false, reason: "error", message: "서버에 연결할 수 없습니다" };

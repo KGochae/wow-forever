@@ -1,6 +1,6 @@
 // wow-forever Worker — WEB_PROJECT(wow-proxy)와 분리된 WOW_FOREVER 전용
 //
-//   GET  /forever/data/{key}        R2(DATA) 데이터 제공 — index.json · rank.json · chars/{id}.json · talents/{cls}.json (state/ 차단)
+//   GET  /forever/data/{key}        R2(DATA) 데이터 제공 — index.json · rank.json · gear.json · chars/{id}.json · talents/{cls}.json (state/ 차단)
 //   POST /forever/refresh?id={캐릭터id}  Update 버튼 (id 기준 · 예전 ?c={slug}도 허용) — Blizzard 실시간 조회 → R2 갱신 → 새 캐릭터 JSON 반환
 //   GET  /mv/{env}/...              3D 모델 프록시 — R2(MODEL_CACHE) → 엣지 캐시 → zamimg (WEB_PROJECT와 같은 키 규칙)
 //   GET|PUT /forever/ingest/{key}   수집기 전용 (Authorization: Bearer INGEST_TOKEN) — R2 API 키 없이 Worker 바인딩으로 읽기·쓰기
@@ -12,6 +12,7 @@
 import { createBnet, NS } from "../../collector/lib/bnet.mjs";
 import { buildCharacter, equippedItemIds, fetchCharacterRaw, indexEntry } from "../../collector/lib/transform.mjs";
 import { RANK_KEYS, rankRow } from "../../collector/lib/rank.mjs";
+import { gearRow } from "../../collector/lib/gear.mjs";
 
 const ZAMIMG = "https://wow.zamimg.com";
 const ZAM_HEADERS = {
@@ -127,12 +128,20 @@ async function handleRefresh(request, env, url, h) {
     if (ri >= 0) rank.rows[ri] = row; else rank.rows.push(row);
     rank.updatedAt = collectedAt;
   }
+  // gear.json(툴팁 직업별 보유 현황)도 이 캐릭터 행만 교체
+  const gear = await (await env.DATA.get("gear.json"))?.json();
+  if (gear?.rows) {
+    const gi = gear.rows.findIndex((r) => r[0] === c.id);
+    if (gi >= 0) gear.rows[gi] = gearRow(c); else gear.rows.push(gearRow(c));
+    gear.updatedAt = collectedAt;
+  }
   const put = (key, obj, cacheControl) =>
     env.DATA.put(key, JSON.stringify(obj), { httpMetadata: { contentType: "application/json; charset=utf-8", cacheControl } });
   await Promise.all([
     put(`chars/${c.id}.json`, charBody, DATA_CACHE),
     put("index.json", index, DATA_CACHE),
     rankOk ? put("rank.json", rank, DATA_CACHE) : null,
+    gear?.rows ? put("gear.json", gear, DATA_CACHE) : null,
     put("state/meta.json", meta, "no-store"),
     added ? put("state/items.json", items, "no-store") : null,
   ]);
@@ -140,7 +149,7 @@ async function handleRefresh(request, env, url, h) {
   return json({ ok: true, character: charBody, requests: bnet.stats.requests }, 200, { ...h, "Cache-Control": "no-store" });
 }
 
-/** index 항목을 has:false로, rank.json 행·meta lastLogin 제거 */
+/** index 항목을 has:false로, rank.json·gear.json 행·meta lastLogin 제거 */
 async function markBlocked(env, index, mi) {
   const m = index.members[mi];
   const at = new Date().toISOString();
@@ -149,6 +158,9 @@ async function markBlocked(env, index, mi) {
   const rank = await (await env.DATA.get("rank.json"))?.json();
   const ri = rank?.rows?.findIndex((r) => r[0] === m.id) ?? -1;
   if (ri >= 0) { rank.rows.splice(ri, 1); rank.updatedAt = at; }
+  const gear = await (await env.DATA.get("gear.json"))?.json();
+  const gi = gear?.rows?.findIndex((r) => r[0] === m.id) ?? -1;
+  if (gi >= 0) { gear.rows.splice(gi, 1); gear.updatedAt = at; }
   const meta = (await (await env.DATA.get("state/meta.json"))?.json()) ?? { chars: {} };
   delete meta.chars[m.id];
   const put = (key, obj, cacheControl) =>
@@ -156,6 +168,7 @@ async function markBlocked(env, index, mi) {
   await Promise.all([
     put("index.json", index, DATA_CACHE),
     ri >= 0 ? put("rank.json", rank, DATA_CACHE) : null,
+    gi >= 0 ? put("gear.json", gear, DATA_CACHE) : null,
     put("state/meta.json", meta, "no-store"),
   ]);
 }
@@ -170,7 +183,7 @@ function safeEqual(a, b) {
 async function handleIngest(request, env, key) {
   const auth = request.headers.get("Authorization") ?? "";
   if (!env.INGEST_TOKEN || !safeEqual(auth, `Bearer ${env.INGEST_TOKEN}`)) return json({ error: "unauthorized" }, 401, {});
-  if (!key || key.includes("..") || !/^(index\.json|rank\.json|chars\/\d+\.json|talents\/\d+\.json|state\/[a-z]+\.json)$/.test(key)) return json({ error: "bad key" }, 400, {});
+  if (!key || key.includes("..") || !/^(index\.json|rank\.json|gear\.json|chars\/\d+\.json|talents\/\d+\.json|bis\/\d+\.json|state\/[a-z]+\.json)$/.test(key)) return json({ error: "bad key" }, 400, {});
   if (request.method === "GET") {
     const o = await env.DATA.get(key);
     return o ? new Response(o.body, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } }) : json({ error: "not found" }, 404, {});

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ChevronLeft } from "lucide-react";
-import { CLASS_INFO, RANK_COLOR, byClassName, type Member } from "@/lib/wow";
+import { CLASS_INFO, NO_API_LABEL, RANK_COLOR, byClassName, type Member } from "@/lib/wow";
 import { Cat, Group, RankName } from "@/components/guild/filter-rail";
 import { ROLE_GROUPS, ROLE_GROUP_INFO, SPEC_OPTIONS, classIcon, roleGroup, specOption, type RoleGroup } from "@/lib/raid-synergy";
 import { cn } from "@/lib/utils";
@@ -27,7 +27,7 @@ interface Props {
 /**
  * 레이드 멤버 (WEB_PROJECT .rb-pool-col)
  * ┌ 레이드 멤버 · [딜][힐][탱] · 닉네임 검색 · ‹
- * ├ 길드 등급 / 직업 세로 필터 │ 닉네임(이름 성·직업·Lv) · 특성 · 역할 표
+ * ├ 길드 등급 / 직업 세로 필터 │ 닉네임(이름 성·직업) · 특성 · 역할 표
  * 배치된 길드원은 흐리게 · 목록 아래로
  */
 export function RaidPool({ members, assigned, ranks, rankLabel, specOf, onSpec, placing, onPick, onDragMember, onDropBack, onCollapse }: Props) {
@@ -162,7 +162,8 @@ export function RaidPool({ members, assigned, ranks, rankLabel, specOf, onSpec, 
                   <FullName m={m} />
                   <div className="mt-px text-[.78em] font-semibold" style={{ color: c?.color }}>
                     {c?.name}
-                    <span className="ml-1 font-normal tabular-nums text-tx3">Lv {m.level}{gi != null && ` · 파티 ${gi + 1}`}</span>
+                    {!m.has && <span className="ml-1 font-normal text-tx3">{NO_API_LABEL}</span>}
+                    {gi != null && <span className="ml-1 font-normal tabular-nums text-tx3">· 파티 {gi + 1}</span>}
                   </div>
                 </div>
                 <SpecSelect classId={m.classId} value={key} onChange={(k) => onSpec(m, k)} />

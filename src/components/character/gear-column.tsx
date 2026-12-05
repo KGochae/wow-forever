@@ -4,22 +4,88 @@ import { HelpCircle } from "lucide-react";
 import { useItemTooltip } from "@/components/common/item-tooltip";
 import { HoverTip } from "@/components/common/hover-tip";
 import { ModelViewer } from "@/components/character/model-viewer";
-import { classColor, iconUrl, num, type CharacterDetail, type EquipItem } from "@/lib/wow";
+import { CLASS_INFO, NO_API_LABEL, classColor, iconUrl, num, topSpec, type CharacterDetail, type EquipItem } from "@/lib/wow";
+import { bisColor, bisRank, useClassBis, useGuildOwners, type BisRank, type ClassBis, type GuildOwners } from "@/lib/bis";
 
 // WEB_PROJECT 배치: 왼쪽 / 오른쪽 / 하단 무기
 const LEFT = ["HEAD", "NECK", "SHOULDER", "BACK", "CHEST", "SHIRT", "TABARD", "WRIST"];
 const RIGHT = ["HANDS", "WAIST", "LEGS", "FEET", "FINGER_1", "FINGER_2", "TRINKET_1", "TRINKET_2"];
 const BOTTOM = ["MAIN_HAND", "OFF_HAND", "RANGED"];
 
-/** WEB_PROJECT .slot (품질 테두리, hover scale + glow, 커서 툴팁) */
-function Slot({ item, delay }: { item?: EquipItem; delay: number }) {
+/** WEB_PROJECT 툴팁 이름 옆 배지: badge(col, txt) — 글자색 = col, 배경 col 13%, 테두리 col 33% */
+function Badge({ col, children }: { col: string; children: React.ReactNode }) {
+  return (
+    <span
+      className="ml-[5px] inline-block shrink-0 whitespace-nowrap rounded-[3px] border px-[5px] py-[1px] align-middle text-[10px] font-bold leading-[1.3]"
+      style={{ color: col, background: `${col}22`, borderColor: `${col}55` }}
+    >
+      {children}
+    </span>
+  );
+}
+
+/**
+ * WEB_PROJECT BiS 배지 묶음 — [BIS #1](금색) / [Alt #n](회색) + [특성](연두, WEB_PROJECT Cat/Bear 자리)
+ * 주특성·부특성 각각 순위가 있으면 특성마다 한 줄씩 세로로 (같은 특성이면 한 줄)
+ */
+function BisBadges({ specs, ranks }: { specs: { spec: string }[]; ranks: (BisRank | null)[] }) {
+  return (
+    <>
+      {specs.map((s, i) => {
+        const r = ranks[i];
+        if (!r) return null;
+        return (
+          <span key={s.spec} className="whitespace-nowrap">
+            <Badge col={bisColor(r.rank)}>{r.rank === 1 ? "BIS" : "Alt"} #{r.rank}</Badge>
+            <Badge col="#a0e8b0">{s.spec}</Badge>
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+/** WEB_PROJECT 직업별 보유 현황 (툴팁 옆 패널) — 이 아이템을 착용한 길드원 수 */
+function OwnersPanel({ byClass }: { byClass?: Map<number, number> }) {
+  const rows = [...(byClass ?? [])].sort((a, b) => b[1] - a[1]);
+  const total = rows.reduce((s, [, n]) => s + n, 0);
+  return (
+    <div>
+      <div className="mb-2 text-[10.5px] font-bold uppercase tracking-[.07em] text-tx1">직업별 보유 현황</div>
+      {!total ? (
+        <div className="text-[12px] text-tx3">보유 길드원 없음</div>
+      ) : (
+        <>
+          <div className="mb-1.5 border-b border-line pb-1.5 text-[11.5px] text-tx2">총 {total}명</div>
+          {rows.map(([cls, n]) => (
+            <div key={cls} className="flex items-center gap-1.5 py-[2px]">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: classColor(cls) }} />
+              <span className="flex-1 text-[12.5px]" style={{ color: classColor(cls) }}>{CLASS_INFO[cls]?.name ?? cls}</span>
+              <span className="text-[12.5px] font-bold text-tx2">{n}명</span>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** WEB_PROJECT .slot (품질 테두리, hover scale + glow, 커서 툴팁) + BiS 순위 배지·빛 (주특성 기준: 1위 금빛, 그 외 품질색) */
+function Slot({ item, delay, bis, specs, owners }: { item?: EquipItem; delay: number; bis: ClassBis | null; specs: { label: string; spec: string }[]; owners: GuildOwners | null }) {
   const tt = useItemTooltip();
+  const ranks = item && bis ? specs.map((s) => bisRank(bis, s.spec, item.itemId)) : [];
+  const main = ranks[0];
+  // BiS 목록에 있는 아이템만: 이름 옆 배지 + 직업별 보유 현황 패널 (WEB_PROJECT와 동일)
+  const opts = item && ranks.some(Boolean)
+    ? { badge: <BisBadges specs={specs} ranks={ranks} />, side: <OwnersPanel byClass={owners?.get(item.itemId)} /> }
+    : undefined;
   return (
     <div
       className="slot anim-fade"
       data-q={item ? item.quality : "EMPTY"}
+      data-bis={main ? (main.rank === 1 ? "bis" : "alt") : undefined}
       style={{ animationDelay: `${delay}ms` }}
-      onMouseEnter={item ? (e) => tt.show(item, e) : undefined}
+      onMouseEnter={item ? (e) => tt.show(item, e, undefined, opts) : undefined}
       onMouseMove={item ? tt.move : undefined}
       onMouseLeave={item ? tt.hide : undefined}
     >
@@ -30,6 +96,18 @@ function Slot({ item, delay }: { item?: EquipItem; delay: number }) {
       {item?.ilvl != null && (
         <span className="absolute right-[1px] top-[1px] rounded-[2px] border border-white/20 bg-black/70 px-[3px] text-[8px] font-black leading-[1.2] text-white">
           {item.ilvl}
+        </span>
+      )}
+      {main && (
+        <span
+          className="pointer-events-none absolute bottom-[1px] left-[1px] rounded-[2px] border px-[3px] text-[9px] font-black leading-[1.2] tracking-[.3px]"
+          style={{
+            color: bisColor(main.rank),
+            borderColor: `${bisColor(main.rank)}55`,
+            background: `linear-gradient(rgba(0,0,0,.75),rgba(0,0,0,.75)),${bisColor(main.rank)}33`,
+          }}
+        >
+          #{main.rank}
         </span>
       )}
     </div>
@@ -84,9 +162,68 @@ function Card({ label, value, help }: { label: string; value: React.ReactNode; h
   );
 }
 
+/** BiS 현황 막대 — 착용 장비(셔츠·휘장 제외) 중 주특성 BiS 1위(금색) · 그 외 순위 Alt(은색) · 순위 밖(빈칸) */
+const BIS_GOLD = "#ffd700", ALT_SILVER = "#c0c8d4";
+function BisStatus({ spec, bis, alt, total }: { spec?: string; bis: number; alt: number; total: number }) {
+  const tt = useItemTooltip();
+  const pct = (n: number) => (total ? (n / total) * 100 : 0);
+  // 숫자는 막대에 마우스를 올렸을 때만 (커서 툴팁)
+  const tip = (
+    <div className="text-[13px] font-bold leading-[1.6]">
+      <div className="flex justify-between" style={{ color: BIS_GOLD }}><span>BiS</span><span className="tabular-nums">{bis}</span></div>
+      <div className="flex justify-between" style={{ color: ALT_SILVER }}><span>Alt</span><span className="tabular-nums">{alt}</span></div>
+    </div>
+  );
+  return (
+    <div className="anim-count relative flex flex-1 flex-col justify-center rounded-[5px] border border-line bg-bg3 px-[10px] py-2">
+      <div className="mb-1.5 flex items-baseline justify-between gap-1 text-[12px] font-bold tracking-[1px] text-tx2">
+        <span className="flex items-center gap-1">
+          BiS 현황
+          <HoverTip
+            label="BiS 순위는 달라질 수 있습니다"
+            tip={<>BiS 순위는 달라질 수 있습니다.<span className="mt-1 block text-[10px] text-tx3">(데이터 출처 wowf)</span></>}
+            className="rounded-full"
+          >
+            <HelpCircle className="h-3 w-3 text-tx3 transition-colors group-hover:text-tx group-focus:text-tx" />
+          </HoverTip>
+        </span>
+        {spec && <span className="truncate text-[10.5px] font-semibold tracking-normal text-tx3">{spec}</span>}
+      </div>
+      {/* 위아래 여백까지 hover 영역 (막대가 얇아서) */}
+      <div
+        className="-my-1.5 cursor-help py-1.5"
+        role="img"
+        aria-label={`BiS ${bis}개, Alt ${alt}개, 착용 ${total}개 중`}
+        onMouseEnter={(e) => tt.showNode("bis-status", tip, e, 110)}
+        onMouseMove={tt.move}
+        onMouseLeave={tt.hide}
+      >
+        <div className="flex h-3 w-full overflow-hidden rounded-full bg-white/[.07]">
+          <div className="h-full transition-[width] duration-700" style={{ width: `${pct(bis)}%`, background: BIS_GOLD, boxShadow: bis ? "0 0 6px rgba(255,215,0,.6)" : undefined }} />
+          <div className="h-full transition-[width] duration-700" style={{ width: `${pct(alt)}%`, background: ALT_SILVER }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function GearColumn({ c }: { c?: CharacterDetail }) {
   const bySlot = new Map((c?.equipment ?? []).map((e) => [e.slot, e]));
   const col = classColor(c?.classId);
+  // BiS 순위: 주특성·부특성의 대표 특성 기준 (같은 특성이면 한 줄)
+  const bis = useClassBis(c?.classId);
+  const s1 = topSpec({ talents: c?.talents }), s2 = topSpec({ talents: c?.talents2 ?? undefined });
+  const specs = [
+    ...(s1 ? [{ label: s2 && s2 !== s1 ? "주특성" : "특성", spec: s1 }] : []),
+    ...(s2 && s2 !== s1 ? [{ label: "부특성", spec: s2 }] : []),
+  ];
+  const owners = useGuildOwners();
+  // BiS 현황: 셔츠·휘장 제외 착용 장비의 주특성 순위 집계 (반지·장신구는 칸마다 따로)
+  const counted = (c?.equipment ?? []).filter((e) => e.slot !== "SHIRT" && e.slot !== "TABARD");
+  const mainRanks = counted.map((e) => (s1 && bis ? bisRank(bis, s1, e.itemId)?.rank : undefined));
+  const bisN = mainRanks.filter((r) => r === 1).length;
+  const altN = mainRanks.filter((r) => r != null && r > 1).length;
+  const slot = (k: string, delay: number) => <Slot key={k} item={bySlot.get(k)} delay={delay} bis={bis} specs={specs} owners={owners} />;
   // 레이더: 캐릭터 자신의 능력치 분포 (5개 중 최댓값 기준)
   const keys = ["attack_power", "strength_effective", "stamina_effective", "agility_effective", "intellect_effective"];
   const own = keys.map((k) => num(c?.stats, k) ?? 0);
@@ -106,7 +243,7 @@ export function GearColumn({ c }: { c?: CharacterDetail }) {
 
       <div className="mt-3 grid grid-cols-[150px_1fr] gap-[5px]">
         <div className="flex flex-col gap-[5px]">
-          <Card label="아이템 평균 레벨" value={c?.avgIlvl ?? "—"} />
+          <BisStatus spec={bis ? s1 ?? undefined : undefined} bis={bisN} alt={altN} total={counted.length} />
           <Card label="기어스코어" value="—" help="Forever 산식 확정 후 측정 예정" />
         </div>
         <div className="rounded-[5px] border border-line bg-bg3 px-[10px] py-2">
@@ -118,22 +255,22 @@ export function GearColumn({ c }: { c?: CharacterDetail }) {
       {/* 장비 + 모델 (WEB_PROJECT .gear-cols / .model-wrap) */}
       <div className="mt-4 flex items-start justify-center gap-2.5">
         <div className="flex flex-col gap-[9px]">
-          {LEFT.map((k, i) => <Slot key={k} item={bySlot.get(k)} delay={i * 25} />)}
+          {LEFT.map((k, i) => slot(k, i * 25))}
         </div>
         {c ? (
           <ModelViewer c={c} />
         ) : (
           /* 데이터 없는 유저: 모델 자리에 안내 (크기는 ModelViewer와 동일) */
           <div className="flex h-[calc(var(--slot)*8+63px)] w-[calc((var(--slot)*3+6rem)*1.5)] min-w-0 shrink items-center justify-center rounded-[5px] border border-dashed border-line text-fl-sm text-tx3">
-            데이터 수집 불가
+            {NO_API_LABEL}
           </div>
         )}
         <div className="flex flex-col gap-[9px]">
-          {RIGHT.map((k, i) => <Slot key={k} item={bySlot.get(k)} delay={i * 25 + 12} />)}
+          {RIGHT.map((k, i) => slot(k, i * 25 + 12))}
         </div>
       </div>
       <div className="mt-3 flex justify-center gap-[9px]">
-        {BOTTOM.map((k, i) => <Slot key={k} item={bySlot.get(k)} delay={220 + i * 30} />)}
+        {BOTTOM.map((k, i) => slot(k, 220 + i * 30))}
       </div>
     </div>
   );
