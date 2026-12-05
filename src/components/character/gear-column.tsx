@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { HelpCircle } from "lucide-react";
 import { useItemTooltip } from "@/components/common/item-tooltip";
 import { HoverTip } from "@/components/common/hover-tip";
@@ -70,11 +71,12 @@ function OwnersPanel({ byClass }: { byClass?: Map<number, number> }) {
   );
 }
 
-/** WEB_PROJECT .slot (품질 테두리, hover scale + glow, 커서 툴팁) + BiS 순위 배지·빛 (주특성 기준: 1위 금빛, 그 외 품질색) */
+/** WEB_PROJECT .slot (품질 테두리, hover scale + glow, 커서 툴팁) + BiS 순위 배지·빛 (직업 전 특성, 활성 특성 우선: 1위 금빛, 그 외 품질색) */
 function Slot({ item, delay, bis, specs, owners }: { item?: EquipItem; delay: number; bis: ClassBis | null; specs: { label: string; spec: string }[]; owners: GuildOwners | null }) {
   const tt = useItemTooltip();
   const ranks = item && bis ? specs.map((s) => bisRank(bis, s.spec, item.itemId)) : [];
-  const main = ranks[0];
+  // 칸 #순위·빛: 활성 특성 순위 우선, 없으면 다른 특성 중 처음 순위가 있는 것
+  const main = ranks.find(Boolean);
   // BiS 목록에 있는 아이템만: 이름 옆 배지 + 직업별 보유 현황 패널 (WEB_PROJECT와 동일)
   const opts = item && ranks.some(Boolean)
     ? { badge: <BisBadges specs={specs} ranks={ranks} />, side: <OwnersPanel byClass={owners?.get(item.itemId)} /> }
@@ -162,22 +164,49 @@ function Card({ label, value, help }: { label: string; value: React.ReactNode; h
   );
 }
 
-/** BiS 현황 막대 — 착용 장비(셔츠·휘장 제외) 중 주특성 BiS 1위(금색) · 그 외 순위 Alt(은색) · 순위 밖(빈칸) */
+/** BiS 현황 막대 — 착용 장비(셔츠·휘장 제외) 중 BiS 1위(금색) · 그 외 순위 Alt(은색) · 순위 밖(빈칸)
+ *  기본 주특성 기준, 드롭다운으로 직업의 다른 특성 기준 선택 */
 const BIS_GOLD = "#ffd700", ALT_SILVER = "#c0c8d4";
-function BisStatus({ spec, bis, alt, total }: { spec?: string; bis: number; alt: number; total: number }) {
+export interface SpecCount { spec: string; bis: number; alt: number }
+
+function BisBar({ id, spec, bis, alt, total, thin }: SpecCount & { id: string; total: number; thin?: boolean }) {
   const tt = useItemTooltip();
   const pct = (n: number) => (total ? (n / total) * 100 : 0);
   // 숫자는 막대에 마우스를 올렸을 때만 (커서 툴팁)
   const tip = (
     <div className="text-[13px] font-bold leading-[1.6]">
-      <div className="flex justify-between" style={{ color: BIS_GOLD }}><span>BiS</span><span className="tabular-nums">{bis}</span></div>
-      <div className="flex justify-between" style={{ color: ALT_SILVER }}><span>Alt</span><span className="tabular-nums">{alt}</span></div>
+      {thin && <div className="mb-0.5 text-[11px] text-tx2">{spec}</div>}
+      <div className="flex justify-between gap-3" style={{ color: BIS_GOLD }}><span>BiS</span><span className="tabular-nums">{bis}</span></div>
+      <div className="flex justify-between gap-3" style={{ color: ALT_SILVER }}><span>Alt</span><span className="tabular-nums">{alt}</span></div>
     </div>
   );
   return (
+    /* 위아래 여백까지 hover 영역 (막대가 얇아서) */
+    <div
+      className={`cursor-help ${thin ? "-my-1 flex items-center gap-1.5 py-1" : "-my-1.5 py-1.5"}`}
+      role="img"
+      aria-label={`${spec} BiS ${bis}개, Alt ${alt}개, 착용 ${total}개 중`}
+      onMouseEnter={(e) => tt.showNode(id, tip, e, 110)}
+      onMouseMove={tt.move}
+      onMouseLeave={tt.hide}
+    >
+      {thin && <span className="w-[42px] shrink-0 truncate text-[10px] font-semibold text-tx3">{spec}</span>}
+      <div className={`flex w-full overflow-hidden rounded-full bg-white/[.07] ${thin ? "h-1.5" : "h-3"}`}>
+        <div className="h-full transition-[width] duration-700" style={{ width: `${pct(bis)}%`, background: BIS_GOLD, boxShadow: bis && !thin ? "0 0 6px rgba(255,215,0,.6)" : undefined }} />
+        <div className="h-full transition-[width] duration-700" style={{ width: `${pct(alt)}%`, background: ALT_SILVER }} />
+      </div>
+    </div>
+  );
+}
+
+/** 기본 = 주특성, 머리줄 드롭다운으로 직업의 다른 특성 기준으로 바꿔 보기 (캐릭터 바뀌면 key로 초기화) */
+function BisStatus({ counts, mainSpec, total }: { counts: SpecCount[]; mainSpec?: string; total: number }) {
+  const [sel, setSel] = useState(mainSpec);
+  const cur = counts.find((c) => c.spec === sel) ?? counts[0];
+  return (
     <div className="anim-count relative flex flex-1 flex-col justify-center rounded-[5px] border border-line bg-bg3 px-[10px] py-2">
-      <div className="mb-1.5 flex items-baseline justify-between gap-1 text-[12px] font-bold tracking-[1px] text-tx2">
-        <span className="flex items-center gap-1">
+      <div className="mb-1.5 flex items-center justify-between gap-1 text-[12px] font-bold tracking-[1px] text-tx2">
+        <span className="flex shrink-0 items-center gap-1">
           BiS 현황
           <HoverTip
             label="BiS 순위는 달라질 수 있습니다"
@@ -187,22 +216,22 @@ function BisStatus({ spec, bis, alt, total }: { spec?: string; bis: number; alt:
             <HelpCircle className="h-3 w-3 text-tx3 transition-colors group-hover:text-tx group-focus:text-tx" />
           </HoverTip>
         </span>
-        {spec && <span className="truncate text-[10.5px] font-semibold tracking-normal text-tx3">{spec}</span>}
+        {counts.length > 1 ? (
+          <select
+            value={cur?.spec}
+            onChange={(e) => setSel(e.target.value)}
+            aria-label="BiS 기준 특성"
+            className="min-w-0 max-w-[64px] cursor-pointer truncate rounded border border-line2 bg-bg4 py-[1px] pl-1 text-[10.5px] font-semibold tracking-normal text-tx2 outline-none hover:border-white/25 focus:border-white/40"
+          >
+            {counts.map((c) => (
+              <option key={c.spec} value={c.spec}>{c.spec}</option>
+            ))}
+          </select>
+        ) : (
+          cur && <span className="truncate text-[10.5px] font-semibold tracking-normal text-tx3">{cur.spec}</span>
+        )}
       </div>
-      {/* 위아래 여백까지 hover 영역 (막대가 얇아서) */}
-      <div
-        className="-my-1.5 cursor-help py-1.5"
-        role="img"
-        aria-label={`BiS ${bis}개, Alt ${alt}개, 착용 ${total}개 중`}
-        onMouseEnter={(e) => tt.showNode("bis-status", tip, e, 110)}
-        onMouseMove={tt.move}
-        onMouseLeave={tt.hide}
-      >
-        <div className="flex h-3 w-full overflow-hidden rounded-full bg-white/[.07]">
-          <div className="h-full transition-[width] duration-700" style={{ width: `${pct(bis)}%`, background: BIS_GOLD, boxShadow: bis ? "0 0 6px rgba(255,215,0,.6)" : undefined }} />
-          <div className="h-full transition-[width] duration-700" style={{ width: `${pct(alt)}%`, background: ALT_SILVER }} />
-        </div>
-      </div>
+      <BisBar id="bis-status" {...(cur ?? { spec: "", bis: 0, alt: 0 })} total={total} />
     </div>
   );
 }
@@ -220,10 +249,16 @@ export function GearColumn({ c }: { c?: CharacterDetail }) {
   const owners = useGuildOwners();
   // BiS 현황: 셔츠·휘장 제외 착용 장비의 주특성 순위 집계 (반지·장신구는 칸마다 따로)
   const counted = (c?.equipment ?? []).filter((e) => e.slot !== "SHIRT" && e.slot !== "TABARD");
-  const mainRanks = counted.map((e) => (s1 && bis ? bisRank(bis, s1, e.itemId)?.rank : undefined));
-  const bisN = mainRanks.filter((r) => r === 1).length;
-  const altN = mainRanks.filter((r) => r != null && r > 1).length;
-  const slot = (k: string, delay: number) => <Slot key={k} item={bySlot.get(k)} delay={delay} bis={bis} specs={specs} owners={owners} />;
+  // 특성별 집계 — 직업 BiS 데이터의 모든 특성 (전 직업 공통)
+  const countSpec = (spec: string): SpecCount => {
+    const rs = counted.map((e) => bisRank(bis, spec, e.itemId)?.rank);
+    return { spec, bis: rs.filter((r) => r === 1).length, alt: rs.filter((r) => r != null && r > 1).length };
+  };
+  // 주특성 먼저, 이어서 BiS 데이터의 나머지 특성
+  const specCounts = bis ? [...(s1 && bis.specs[s1] ? [s1] : []), ...Object.keys(bis.specs).filter((sp) => sp !== s1)].map(countSpec) : [];
+  // 칸 배지: 활성 특성(주·부) 먼저, 이어서 직업의 나머지 모든 특성 (분노 전사도 방어 BiS 템이면 표시)
+  const allSpecs = [...specs, ...Object.keys(bis?.specs ?? {}).filter((sp) => !specs.some((s) => s.spec === sp)).map((sp) => ({ label: "기타", spec: sp }))];
+  const slot = (k: string, delay: number) => <Slot key={k} item={bySlot.get(k)} delay={delay} bis={bis} specs={allSpecs} owners={owners} />;
   // 레이더: 캐릭터 자신의 능력치 분포 (5개 중 최댓값 기준)
   const keys = ["attack_power", "strength_effective", "stamina_effective", "agility_effective", "intellect_effective"];
   const own = keys.map((k) => num(c?.stats, k) ?? 0);
@@ -243,7 +278,7 @@ export function GearColumn({ c }: { c?: CharacterDetail }) {
 
       <div className="mt-3 grid grid-cols-[150px_1fr] gap-[5px]">
         <div className="flex flex-col gap-[5px]">
-          <BisStatus spec={bis ? s1 ?? undefined : undefined} bis={bisN} alt={altN} total={counted.length} />
+          <BisStatus key={`${c?.id}-${s1}`} counts={specCounts} mainSpec={s1 ?? undefined} total={counted.length} />
           <Card label="기어스코어" value="—" help="Forever 산식 확정 후 측정 예정" />
         </div>
         <div className="rounded-[5px] border border-line bg-bg3 px-[10px] py-2">
