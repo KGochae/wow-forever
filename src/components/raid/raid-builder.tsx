@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Link2, RotateCcw, Users, X } from "lucide-react";
+import { ChevronRight, HelpCircle, Link2, RotateCcw, Users, X } from "lucide-react";
+import { HoverTip } from "@/components/common/hover-tip";
 import type { Member } from "@/lib/wow";
 import { cn } from "@/lib/utils";
 import {
@@ -304,7 +305,16 @@ export function RaidBuilder({ members, ranks, rankLabel, compParam, drawer, setD
         )}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-line2 px-4 py-3">
-          <span className="text-fl-xs font-bold text-tx1">{panel === "save" ? "공대 저장 및 불러오기" : "공대 스킬 요약"}</span>
+          {panel === "save" ? (
+            <span className="text-fl-xs font-bold text-tx1">공대 저장 및 불러오기</span>
+          ) : (
+            <span className="flex items-center gap-1 text-fl-xs font-bold text-tx1">
+              공대 스킬 요약
+              <HoverTip label="공대 스킬 요약 데이터 출처" tip={<span className="text-[10px] text-tx3">(데이터 출처 Blizzard API / wowf)</span>} className="rounded-full" width={190}>
+                <HelpCircle className="h-3 w-3 text-tx3 transition-colors group-hover:text-tx group-focus:text-tx" />
+              </HoverTip>
+            </span>
+          )}
           <button onClick={() => setPanel(null)} aria-label="닫기" className="rounded p-1 text-tx3 transition-colors hover:bg-white/10 hover:text-tx1"><X className="h-4 w-4" /></button>
         </div>
         {panel === "save" ? (
