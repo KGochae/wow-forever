@@ -91,7 +91,7 @@ export const classIcon = (classId: number) => `https://wow.zamimg.com/images/wow
 export interface RaidSlot { member: Member; specKey?: string }
 export type Groups = (RaidSlot | null)[][];
 
-export const GROUPS = 5;
+export const GROUPS = 8; // 40인 (예전 25인 저장·링크는 파티 1~5로 그대로 복원)
 export const GROUP_SIZE = 5;
 export const RAID_SIZE = GROUPS * GROUP_SIZE;
 

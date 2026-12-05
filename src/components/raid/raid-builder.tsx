@@ -29,7 +29,7 @@ type Drag = { id: number; from: Pos | null } | null;
 type Panel = "synergy" | "save" | null;
 
 /**
- * 25인 레이드 구성 — WEB_PROJECT 레이드 빌더(.rb-layout) 구성 그대로
+ * 40인(8파티) 레이드 구성 — WEB_PROJECT 레이드 빌더(.rb-layout) 구성 그대로
  *  왼쪽: 레이드 멤버(.rb-pool-col) / 가운데: 제목·인원·버튼, 파티 카드 2열(.rb-groups-grid, 카드 최대 520px)
  *  오른쪽: "공대 스킬 요약"(처음부터 열림)·"공대 저장 및 불러오기" 패널(.rb-save-col)
  * 반응형
@@ -242,7 +242,7 @@ export function RaidBuilder({ members, ranks, rankLabel, compParam, drawer, setD
         {/* 제목 · 인원 · 버튼 (.rb-main-hd) */}
         <div className="flex flex-wrap items-start gap-x-4 gap-y-2.5">
           <div className="min-w-0">
-            <h1 className="text-fl-base font-extrabold tracking-[.6px] text-tx1">25인 레이드 구성</h1>
+            <h1 className="text-fl-base font-extrabold tracking-[.6px] text-tx1">{RAID_SIZE}인 레이드 구성</h1>
             <p className="mt-1 text-fl-2xs text-tx3">
               <span className="hidden lg:inline">좌측 멤버를 각 공대 슬롯에 드래그 해 공대 시너지를 확인하세요!</span>
               <span className="lg:hidden">슬롯을 눌러 길드원을 넣고 공대 시너지를 확인하세요!</span>
@@ -363,7 +363,7 @@ function useFlip(ref: React.RefObject<HTMLDivElement | null>) {
   }, [ref]);
 }
 
-/** 인원 카드 (.rb-cnt-card) — n/25 · 딜 · 힐 · 탱 */
+/** 인원 카드 (.rb-cnt-card) — n/40 · 딜 · 힐 · 탱 */
 function Counts({ total, roles }: { total: number; roles: Record<RoleGroup, number> }) {
   return (
     <div className="flex items-baseline gap-[5px] rounded-md border border-line2 bg-bg3 px-3 py-[5px] tabular-nums">
