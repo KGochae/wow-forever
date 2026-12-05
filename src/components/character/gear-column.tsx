@@ -178,6 +178,7 @@ function BisBar({ id, spec, bis, alt, total, thin }: SpecCount & { id: string; t
       {thin && <div className="mb-0.5 text-[11px] text-tx2">{spec}</div>}
       <div className="flex justify-between gap-3" style={{ color: BIS_GOLD }}><span>BiS</span><span className="tabular-nums">{bis}</span></div>
       <div className="flex justify-between gap-3" style={{ color: ALT_SILVER }}><span>Alt</span><span className="tabular-nums">{alt}</span></div>
+      <div className="flex justify-between gap-3 text-tx3"><span>일반</span><span className="tabular-nums">{Math.max(0, total - bis - alt)}</span></div>
     </div>
   );
   return (
@@ -185,7 +186,7 @@ function BisBar({ id, spec, bis, alt, total, thin }: SpecCount & { id: string; t
     <div
       className={`cursor-help ${thin ? "-my-1 flex items-center gap-1.5 py-1" : "-my-1.5 py-1.5"}`}
       role="img"
-      aria-label={`${spec} BiS ${bis}개, Alt ${alt}개, 착용 ${total}개 중`}
+      aria-label={`${spec} BiS ${bis}개, Alt ${alt}개, 일반 ${Math.max(0, total - bis - alt)}개`}
       onMouseEnter={(e) => tt.showNode(id, tip, e, 110)}
       onMouseMove={tt.move}
       onMouseLeave={tt.hide}
@@ -255,7 +256,9 @@ export function GearColumn({ c }: { c?: CharacterDetail }) {
     return { spec, bis: rs.filter((r) => r === 1).length, alt: rs.filter((r) => r != null && r > 1).length };
   };
   // 주특성 먼저, 이어서 BiS 데이터의 나머지 특성
-  const specCounts = bis ? [...(s1 && bis.specs[s1] ? [s1] : []), ...Object.keys(bis.specs).filter((sp) => sp !== s1)].map(countSpec) : [];
+  // 드루이드 야성은 곰(야성(곰)) 목록을 맨 앞·기본값으로
+  const bisMain = s1 === "야성" && bis?.specs["야성(곰)"] ? "야성(곰)" : s1;
+  const specCounts = bis ? [...(bisMain && bis.specs[bisMain] ? [bisMain] : []), ...Object.keys(bis.specs).filter((sp) => sp !== bisMain)].map(countSpec) : [];
   // 칸 배지: 활성 특성(주·부) 먼저, 이어서 직업의 나머지 모든 특성 (분노 전사도 방어 BiS 템이면 표시)
   const allSpecs = [...specs, ...Object.keys(bis?.specs ?? {}).filter((sp) => !specs.some((s) => s.spec === sp)).map((sp) => ({ label: "기타", spec: sp }))];
   const slot = (k: string, delay: number) => <Slot key={k} item={bySlot.get(k)} delay={delay} bis={bis} specs={allSpecs} owners={owners} />;
@@ -278,7 +281,7 @@ export function GearColumn({ c }: { c?: CharacterDetail }) {
 
       <div className="mt-3 grid grid-cols-[150px_1fr] gap-[5px]">
         <div className="flex flex-col gap-[5px]">
-          <BisStatus key={`${c?.id}-${s1}`} counts={specCounts} mainSpec={s1 ?? undefined} total={counted.length} />
+          <BisStatus key={`${c?.id}-${bisMain}`} counts={specCounts} mainSpec={bisMain ?? undefined} total={counted.length} />
           <Card label="기어스코어" value="—" help="Forever 산식 확정 후 측정 예정" />
         </div>
         <div className="rounded-[5px] border border-line bg-bg3 px-[10px] py-2">

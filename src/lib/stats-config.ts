@@ -58,7 +58,7 @@ export const CLASS_KEY_STATS: Record<number, StatDef[]> = {
   7: [S.health, S.power, S.sp, S.heal, S.ap, S.mhDps, S.int, S.sCrit, S.mCrit, S.mp5],
   8: [S.health, S.power, S.sp, S.int, S.spi, S.sCrit, S.sHit, S.sHaste, S.sPen, S.mp5],
   9: [S.health, S.power, S.sp, S.int, S.spi, S.sCrit, S.sHit, S.sPen, S.mp5],
-  11: [S.health, S.power, S.sp, S.heal, S.ap, S.mhDps, S.agi, S.spi, S.sCrit, S.armor, S.mp5, S.dodge],
+  11: [S.health, S.power, S.sp, S.heal, S.ap, S.mhDps, S.agi, S.spi, S.sCrit, S.sHit, S.armor, S.mp5, S.dodge],
 };
 
 /** 다른 능력치 보기 — 좌우로 넘기는 페이지 */
