@@ -3,10 +3,11 @@
 import { useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { CLASS_INFO, type Member } from "@/lib/wow";
-import { CATS, GROUPS, classIcon, synergiesOf, synergyTitle, type Groups, type SynergyState } from "@/lib/raid-synergy";
+import { CATS, GROUPS, classIcon, synergiesOf, synergyTitle, spellIcon, classCounts, exclusiveNeed, exclusiveMessage, type Groups, type SynergyProvider, type SynergyState } from "@/lib/raid-synergy";
 import { cn } from "@/lib/utils";
 import { HoverTip } from "@/components/common/hover-tip";
 import { SkillIcon } from "./skill-icon";
+import { useItemTooltip } from "@/components/common/item-tooltip";
 
 /** 보기 범위: all = 공대 전체 / 0~4 = 파티 번호 */
 type View = "all" | number;
@@ -35,6 +36,7 @@ export function RaidSynergyPanel({ states, groups }: { states: Map<string, Syner
     return m;
   }, [groups]);
   const filled = groups.map((g) => g.filter(Boolean).length);
+  const counts = useMemo(() => classCounts(groups), [groups]);
 
   /** 파티 보기: 그 파티 안의 길드원이 그 파티에만 거는 효과(파티 범위 스킬)만 — 공대 전체 효과·없는 효과는 숨김 */
   const rowView = (st: SynergyState): RowView | null => {
@@ -90,7 +92,7 @@ export function RaidSynergyPanel({ states, groups }: { states: Map<string, Syner
               <ul className="pb-1.5">
                 {rows.map((rv) => {
                   const key = `${cat.id}:${rv.st.synergy.id}`;
-                  return <Row key={key} rv={rv} open={open === key} onToggle={() => setOpen(open === key ? null : key)} />;
+                  return <Row key={key} rv={rv} counts={counts} open={open === key} onToggle={() => setOpen(open === key ? null : key)} />;
                 })}
               </ul>
             </div>
@@ -118,7 +120,56 @@ function ViewChip({ on, dim, onClick, children }: { on: boolean; dim?: boolean; 
   );
 }
 
-function Row({ rv, open, onToggle }: { rv: RowView; open: boolean; onToggle: () => void }) {
+/** 계열 배지 — 토템은 원소 아이콘(hover 시 "바람 토템"), 축복·오라·저주는 글자 · 계열 색 테두리 */
+function GroupBadge({ g }: { g: { tag: string; color: string; icon?: string } }) {
+  if (g.icon)
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={spellIcon(g.icon, "small")}
+        alt={g.tag}
+        title={g.tag}
+        loading="lazy"
+        className="h-[1.55em] w-[1.55em] shrink-0 rounded-[3px] border"
+        style={{ borderColor: `${g.color}99` }}
+      />
+    );
+  return (
+    <span className="shrink-0 whitespace-nowrap rounded-[3px] border px-[.4em] text-[.9em] font-bold leading-[1.5]" style={{ color: g.color, borderColor: `${g.color}80`, background: `${g.color}1a` }}>
+      {g.tag}
+    </span>
+  );
+}
+
+/** 요약 문장 — 한 줄 문구, 수치만 살짝 밝고 굵게 (원문은 스킬 아이콘 hover) */
+function BriefRow({ brief }: { brief: string }) {
+  const parts = brief.split(/(d[d,.]*(?:~d[d,.]*)?%?)/g).filter(Boolean);
+  return (
+    <p className="mt-0.5 text-[#bfc3cd]">
+      {parts.map((s, i) => (/^d/.test(s) ? <span key={i} className="font-semibold text-[#ece3c4]">{s}</span> : <span key={i}>{s}</span>))}
+    </p>
+  );
+}
+
+/** 스킬 아이콘 hover 툴팁 — 이름 · 직업/특성 · 범위 배지 / 구분선 / 게임 원문 설명 */
+function SpellTip({ p }: { p: SynergyProvider }) {
+  const c = CLASS_INFO[p.classId];
+  return (
+    <div className="text-[13px] leading-snug">
+      <div className="flex items-center gap-2">
+        <SkillIcon p={p} className="h-[30px] w-[30px] shrink-0" />
+        <div className="min-w-0">
+          <div className="text-[15px] font-extrabold text-tx">{p.name}</div>
+          <div className="text-[12px] font-medium" style={{ color: c?.color }}>{c?.name}{p.spec ? ` · ${p.spec}` : ""} <span className="text-tx3">· {p.scope === "party" ? "파티" : "공대"}</span></div>
+        </div>
+      </div>
+      <hr className="my-[6px] border-0 border-t border-line" />
+      <p className="whitespace-pre-line text-[#c9ccd6]">{p.desc}</p>
+    </div>
+  );
+}
+
+function Row({ rv, open, onToggle, counts }: { rv: RowView; open: boolean; onToggle: () => void; counts: Map<number, number> }) {
   const { st, status, sources } = rv;
   const s = st.synergy;
   const iconP = sources[0]?.provider ?? s.providers[0];
@@ -126,6 +177,8 @@ function Row({ rv, open, onToggle }: { rv: RowView; open: boolean; onToggle: () 
   const providers = status === "on" ? s.providers.filter((p) => p.scope === "party") : s.providers;
   const classes = [...new Set(providers.map((p) => p.classId))];
   const activeClasses = new Set(sources.map((x) => x.provider.classId));
+  const tt = useItemTooltip();
+  const exGroups = [...new Map(providers.map((p) => exclusiveNeed(p)?.group).filter((g) => !!g && !g.noTag).map((g) => [g!.id, g!])).values()];
 
   return (
     <li>
@@ -138,6 +191,10 @@ function Row({ rv, open, onToggle }: { rv: RowView; open: boolean; onToggle: () 
         <span className={cn("min-w-0 flex-1 truncate font-semibold", status === "none" ? "text-tx2" : "text-tx1")}>
           {synergyTitle(s)}
           {s.core && status !== "raid" && status !== "on" && <span className="ml-1 text-[#ffb36b]">•</span>}
+        </span>
+        {/* 계열 태그 열 — 모든 줄이 같은 폭(태그 없으면 빈칸)이라 세로로 정렬됨 · 질풍·불꽃처럼 계열이 다르면 둘 다 */}
+        <span className="mr-2 flex w-[3.4em] shrink-0 items-center gap-1 text-fl-2xs">
+          {exGroups.map((g) => <GroupBadge key={g.id} g={g} />)}
         </span>
         <span className="flex shrink-0 gap-[2px]">
           {classes.map((id) => (
@@ -161,13 +218,22 @@ function Row({ rv, open, onToggle }: { rv: RowView; open: boolean; onToggle: () 
           {providers.map((p) => {
             const src = sources.find((x) => x.provider === p);
             const c = CLASS_INFO[p.classId];
+            const ex = exclusiveNeed(p);
+            const have = counts.get(p.classId) ?? 0;
             return (
               <div key={p.name + p.classId} className="flex gap-2">
-                <SkillIcon p={p} dim={!src} className="mt-[2px] h-[1.9em] w-[1.9em] shrink-0" />
-                <div className="min-w-0">
+                <span
+                  className="mt-[2px] shrink-0 cursor-help"
+                  onMouseEnter={(e) => tt.showNode(`spell-${p.name}-${p.classId}`, <SpellTip p={p} />, e, 300)}
+                  onMouseMove={tt.move}
+                  onMouseLeave={tt.hide}
+                >
+                  <SkillIcon p={p} dim={!src} className="h-[1.9em] w-[1.9em]" />
+                </span>
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-1.5">
                     <span className="font-bold text-tx1">{p.name}</span>
-                    <span style={{ color: c?.color }} className="font-bold">{c?.name}{p.spec ? ` · ${p.spec}` : ""}</span>
+                    <span style={{ color: c?.color }} className="text-[.95em] font-medium">{c?.name}{p.spec ? ` · ${p.spec}` : ""}</span>
                     {/* 적용 범위 배지 — 파티(노랑) · 공대(초록) */}
                     <span
                       className={cn(
@@ -177,13 +243,17 @@ function Row({ rv, open, onToggle }: { rv: RowView; open: boolean; onToggle: () 
                     >
                       {p.scope === "party" ? "파티" : "공대"}
                     </span>
-                    {p.share && (p.slot ?? 1) > 1 && <span className="font-semibold text-tx2">({c?.name} {p.slot}명부터)</span>}
+                    {ex && !ex.group.noTag && <GroupBadge g={ex.group} />}
                   </div>
-                  <p className="mt-0.5 text-[#c9ccd6]">{p.desc}</p>
+                  {/* 핵심·수치 요약 — 원문은 스킬 아이콘 hover */}
+                  <BriefRow brief={p.brief} />
                   {src ? (
                     <div className="mt-1 flex flex-wrap gap-1">
                       {src.members.map((m) => <MemberAvatar key={m.id} m={m} />)}
                     </div>
+                  ) : ex && ex.before.length && have > 0 ? (
+                    // 직업은 있지만 같은 계열을 앞 순위 스킬에 쓰는 중 — 계열 안내는 밝은 금색 한 톤
+                    <p className="mt-1 text-[.95em] font-medium" style={{ color: "#f2d47a" }}>※ {exclusiveMessage(ex, p.name, c?.name ?? "").map((m) => m.t).join("")}</p>
                   ) : (
                     <p className="mt-0.5 font-semibold text-[#e07b7b]">제공자 없음</p>
                   )}

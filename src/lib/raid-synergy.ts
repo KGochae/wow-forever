@@ -13,10 +13,40 @@ export interface SynergyProvider {
   name: string;
   icon: string;
   scope: Scope;
-  /** 같은 사람이 하나만 걸 수 있는 묶음 (축복·바람 토템·저주) — slot번째 제공자부터 가능 */
-  share?: string;
-  slot?: number;
+  /** 핵심·수치 요약 (화면 표시) */
+  brief: string;
+  /** 게임 원문 설명 (hover 시) */
   desc: string;
+}
+
+// ── 한 사람이 하나만 쓸 수 있는 묶음 (계열) ──
+// WOW Forever 기준:
+//  - 주술사 토템 바 = 원소(바람·불·대지·물)마다 1칸 → 주술사 1명은 계열마다 토템 하나만
+//  - 성기사 축복: "한 대원에게 성기사마다 하나의 축복만" (상급 축복은 직업 단위) / 오라: "성기사마다 동시에 하나만"
+//  - 흑마법사 저주: "흑마법사마다 한 대상에 하나의 저주만"
+// 직업 인원이 N명이면 계열별 순위(tiers) 앞에서 N단계까지 걸린다고 봄.
+// 같은 단계(tier)의 스킬은 대상이 겹치지 않아 함께 걸림 (상급 힘=근접 직업, 상급 지혜=마나 직업)
+// 마나 해일은 짧은 재사용 토템이라 계열 칸 계산 제외
+/** icon: 태그 대신 보일 아이콘 (토템 원소 — zamimg 원소 정기 아이콘), 없으면 tag 글자 */
+export interface ExclusiveGroup { id: string; classId: number; tag: string; color: string; /** 설명 문구용 — noun: 서로 다른 "축복" / verb: 동시에 "줄" 수 / target: "한 대원에게 " */
+  noun: string; verb: string; verbTo: string; target?: string; /** 태그 숨김 (계열 판정·안내 문구는 그대로) */ noTag?: boolean; tiers: string[][]; icon?: string }
+export const EXCLUSIVE_GROUPS: ExclusiveGroup[] = [
+  { id: "air", classId: 7, icon: "inv_elemental_primal_air", tag: "바람 토템", color: "#9fd3ff", noun: "바람 토템", verb: "깔", verbTo: "깔려면", tiers: [["질풍의 토템"], ["은총의 토템"], ["자연 저항 토템"]] },
+  { id: "fire", classId: 7, icon: "inv_elemental_primal_fire", tag: "불 토템", color: "#ff8a5c", noun: "불 토템", verb: "깔", verbTo: "깔려면", tiers: [["불꽃의 토템"], ["냉기 저항 토템"]] },
+  { id: "earth", classId: 7, icon: "inv_elemental_primal_earth", tag: "대지 토템", color: "#c9a26b", noun: "대지 토템", verb: "깔", verbTo: "깔려면", tiers: [["대지력 토템"], ["진동의 토템"]] },
+  { id: "water", classId: 7, icon: "inv_elemental_primal_water", tag: "물 토템", color: "#6fb6ff", noun: "물 토템", verb: "깔", verbTo: "깔려면", tiers: [["마나샘 토템"], ["화염 저항 토템"]] },
+  { id: "blessing", classId: 2, tag: "축", color: "#f2d47a", noun: "축복", verb: "줄", verbTo: "주려면", target: "한 대원에게 ", tiers: [["상급 왕의 축복"], ["상급 힘의 축복", "상급 지혜의 축복"]] },
+  { id: "aura", classId: 2, tag: "오라", noTag: true, color: "#f0a8d0", noun: "오라", verb: "켤", verbTo: "켜려면", tiers: [["기원의 오라"], ["화염 저항의 오라"], ["냉기 저항의 오라"], ["암흑 저항의 오라"]] },
+  { id: "curse", classId: 9, tag: "저주", color: "#b48cff", noun: "저주", verb: "걸", verbTo: "걸려면", target: "한 대상에게 ", tiers: [["원소의 저주"], ["무모함의 저주"]] },
+];
+/** 스킬이 속한 계열 + 필요한 직업 인원 + 앞 단계 스킬들 (계열 없으면 null) */
+export function exclusiveNeed(p: SynergyProvider) {
+  for (const g of EXCLUSIVE_GROUPS) {
+    if (g.classId !== p.classId) continue;
+    const i = g.tiers.findIndex((t) => t.includes(p.name));
+    if (i >= 0) return { group: g, need: i + 1, before: g.tiers.slice(0, i).flat() };
+  }
+  return null;
 }
 export interface RaidSynergy {
   id: string;
@@ -120,12 +150,17 @@ export interface SynergyState {
 export function evaluate(groups: Groups): Map<string, SynergyState> {
   const res = new Map<string, SynergyState>();
   const all = groups.flat().filter(Boolean) as RaidSlot[];
+  const counts = classCounts(groups);
   for (const syn of RAID_SYNERGIES) {
     const covered = new Set<number>();
     let raidWide = false;
     const sources: SynergyState["sources"] = [];
     for (const p of syn.providers) {
-      const need = p.slot ?? 1;
+      // 계열 스킬(토템·축복·오라·저주): 공대 안 직업 인원이 계열 순위만큼 있어야 걸림
+      // (파티 범위 스킬은 그 위에 제공자가 있는 파티만)
+      const ex = exclusiveNeed(p);
+      if (ex && (counts.get(p.classId) ?? 0) < ex.need) continue;
+      const need = 1;
       if (p.scope === "raid") {
         const ms = all.filter((s) => providesFor(p, s)).map((s) => s.member);
         if (ms.length >= need) { raidWide = true; sources.push({ provider: p, members: ms }); }
@@ -147,6 +182,41 @@ export function evaluate(groups: Groups): Map<string, SynergyState> {
     });
   }
   return res;
+}
+
+/** 받침 있으면 a, 없으면 b (과/와 · 을/를 · 이/가) */
+/** 받침 있으면 a, 없으면 b — 조사만 반환 */
+const pp = (w: string, a: string, b: string) => {
+  const c = w.charCodeAt(w.length - 1) - 0xac00;
+  return c >= 0 && c <= 11171 && c % 28 ? a : b;
+};
+/** 문구 조각 — k: 색 구분용 (class 직업명 · skill 스킬명 · noun 계열명 · num 인원) */
+export type MsgPart = { t: string; k?: "class" | "skill" | "noun" | "num" };
+/**
+ * 계열 때문에 안 걸리는 이유 — "한 명은 동시에 못 주지만, 여러 명이면 서로 다른 걸 함께 줄 수 있다"
+ * 예) 성기사 1명이 한 대원에게 서로 다른 축복을 동시에 줄 수 없지만, 성기사가 2명이면 함께 줄 수 있어요
+ * 화면에서 조각별로 색을 입히도록 조각 배열로 반환
+ */
+export function exclusiveMessage(ex: NonNullable<ReturnType<typeof exclusiveNeed>>, name: string, className: string): MsgPart[] {
+  const g = ex.group;
+  const cls = (): MsgPart => ({ t: className, k: "class" });
+  // 앞 순위가 둘 이상(3순위~): "1명은 하나만 → 앞 순위에 이어 이것까지 쓰려면 N명"
+  if (ex.before.length > 1)
+    return [
+      cls(), { t: " " }, { t: "1명", k: "num" }, { t: `이 ${g.target ?? ""}서로 다른 ` }, { t: g.noun, k: "noun" }, { t: `${pp(g.noun, "을", "를")} 동시에 ${g.verb} 수 없어서, 이것까지 ${g.verbTo} ` },
+      cls(), { t: pp(className, "이", "가") + " " }, { t: `${ex.need}명`, k: "num" }, { t: " 필요해요" },
+    ];
+  return [
+    cls(), { t: " " }, { t: "1명", k: "num" }, { t: `이 ${g.target ?? ""}서로 다른 ` }, { t: g.noun, k: "noun" }, { t: `${pp(g.noun, "을", "를")} 동시에 ${g.verb} 수 없지만, ` },
+    cls(), { t: pp(className, "이", "가") + " " }, { t: `${ex.need}명`, k: "num" }, { t: `이면 함께 ${g.verb} 수 있어요` },
+  ];
+}
+
+/** 공대 안 직업별 인원 */
+export function classCounts(groups: Groups) {
+  const m = new Map<number, number>();
+  for (const s of groups.flat()) if (s) m.set(s.member.classId, (m.get(s.member.classId) ?? 0) + 1);
+  return m;
 }
 
 export const spellIcon = (icon: string, size: "small" | "medium" | "large" = "medium") =>

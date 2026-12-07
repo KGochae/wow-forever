@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { HelpCircle } from "lucide-react";
+import { sumGear, topGearAxes } from "@/lib/gear-stats";
 import { useItemTooltip } from "@/components/common/item-tooltip";
 import { HoverTip } from "@/components/common/hover-tip";
 import { ModelViewer } from "@/components/character/model-viewer";
@@ -12,6 +13,8 @@ import { bisColor, bisRank, useClassBis, useGuildOwners, type BisRank, type Clas
 const LEFT = ["HEAD", "NECK", "SHOULDER", "BACK", "CHEST", "SHIRT", "TABARD", "WRIST"];
 const RIGHT = ["HANDS", "WAIST", "LEGS", "FEET", "FINGER_1", "FINGER_2", "TRINKET_1", "TRINKET_2"];
 const BOTTOM = ["MAIN_HAND", "OFF_HAND", "RANGED"];
+/** BiS 현황 집계 제외 칸 — 셔츠·휘장(외형), 탄환(BiS 목록에 칸 없음 → 항상 '일반'으로 잡힘) */
+const BIS_SKIP = new Set(["SHIRT", "TABARD", "AMMO"]);
 
 /** WEB_PROJECT 툴팁 이름 옆 배지: badge(col, txt) — 글자색 = col, 배경 col 13%, 테두리 col 33% */
 function Badge({ col, children }: { col: string; children: React.ReactNode }) {
@@ -116,8 +119,40 @@ function Slot({ item, delay, bis, specs, owners }: { item?: EquipItem; delay: nu
   );
 }
 
-/** 레이더 (WEB_PROJECT radarIn 애니메이션) — 캐릭터 자신의 스탯 분포 */
-function Radar({ values, color }: { values: { label: string; v: number }[]; color: string }) {
+/** 레이더 축 값 — v: 0~1 정규화, 툴팁용 합계·내역 */
+interface RadarValue { label: string; v: number; total: number; base: number; spell: number; ench: number; pct?: Record<string, number> }
+
+/** 레이더 축 툴팁 — WEB_PROJECT showRadarAxisTT: 축 이름 / 구분선 / 합계(큰 글씨) / 장비스탯·착용효과·마법부여 (0이면 생략) */
+function RadarTip({ v }: { v: RadarValue }) {
+  const n = (x: number) => x.toLocaleString();
+  return (
+    <div>
+      <div className="mb-[2px] text-[17px] font-extrabold text-tx">{v.label}</div>
+      <hr className="my-[5px] border-0 border-t border-line" />
+      <div className="text-[20.8px] font-extrabold text-tx2">+{n(v.total)}</div>
+      {v.base > 0 && <div className="mt-1 text-[13px] text-tx3">장비스탯 <span className="font-semibold text-tx2">+{n(v.base)}</span></div>}
+      {v.spell > 0 && <div className="mt-[2px] text-[13px] text-[#ffb97a]">착용효과 <span className="font-semibold">+{n(v.spell)}</span></div>}
+      {v.ench > 0 && <div className="mt-[2px] text-[13px] text-ps-green">마법부여 <span className="font-semibold">+{n(v.ench)}</span></div>}
+      {/* % 착용 효과 세부 (WEB_PROJECT 적중도 세부 행 형식: 항목명 왼쪽 · 값 오른쪽) — 합계와 단위가 달라 따로 */}
+      {v.pct && Object.keys(v.pct).length > 0 && (
+        <>
+          <hr className="my-[5px] border-0 border-t border-line" />
+          {Object.entries(v.pct).map(([l, p]) => (
+            <div key={l} className="mt-[5px] flex items-baseline justify-between gap-2 text-[12px]">
+              <span className="whitespace-nowrap text-tx3">{l}</span>
+              <span className="whitespace-nowrap font-semibold text-[#ffb97a]">착용효과 +{p}%</span>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** 레이더 (WEB_PROJECT radarIn 애니메이션) — 장비 합산 능력치 분포, 축 hover 시 내역 툴팁 */
+function Radar({ values, color }: { values: RadarValue[]; color: string }) {
+  const tt = useItemTooltip();
+  const [hover, setHover] = useState<number | null>(null);
   const n = values.length, R = 44, cx = 80, cy = 64;
   const pt = (i: number, r: number) => {
     const a = (Math.PI * 2 * i) / n - Math.PI / 2;
@@ -144,6 +179,24 @@ function Radar({ values, color }: { values: { label: string; v: number }[]; colo
           </text>
         );
       })}
+      {/* hover 영역: 축 끝 꼭짓점 + 라벨 주변 */}
+      {values.map((v, i) => {
+        const [x, y] = pt(i, R * Math.max(0.06, Math.min(1, v.v)));
+        const [lx, ly] = pt(i, R + 11);
+        return (
+          <g
+            key={`hit-${v.label}`}
+            className="cursor-pointer"
+            onMouseEnter={(e) => { setHover(i); tt.showNode(`radar-${v.label}`, <RadarTip v={v} />, e, 170); }}
+            onMouseMove={tt.move}
+            onMouseLeave={() => { setHover(null); tt.hide(); }}
+          >
+            <circle cx={x} cy={y} r="7" fill="transparent" />
+            <circle cx={lx} cy={ly} r="10" fill="transparent" />
+            {hover === i && <circle cx={x} cy={y} r="2.2" fill={color} />}
+          </g>
+        );
+      })}
     </svg>
   );
 }
@@ -164,7 +217,7 @@ function Card({ label, value, help }: { label: string; value: React.ReactNode; h
   );
 }
 
-/** BiS 현황 막대 — 착용 장비(셔츠·휘장 제외) 중 BiS 1위(금색) · 그 외 순위 Alt(은색) · 순위 밖(빈칸)
+/** BiS 현황 막대 — 착용 장비(셔츠·휘장·탄환 제외) 중 BiS 1위(금색) · 그 외 순위 Alt(은색) · 순위 밖(빈칸)
  *  기본 주특성 기준, 드롭다운으로 직업의 다른 특성 기준 선택 */
 const BIS_GOLD = "#ffd700", ALT_SILVER = "#c0c8d4";
 export interface SpecCount { spec: string; bis: number; alt: number }
@@ -248,8 +301,8 @@ export function GearColumn({ c }: { c?: CharacterDetail }) {
     ...(s2 && s2 !== s1 ? [{ label: "부특성", spec: s2 }] : []),
   ];
   const owners = useGuildOwners();
-  // BiS 현황: 셔츠·휘장 제외 착용 장비의 주특성 순위 집계 (반지·장신구는 칸마다 따로)
-  const counted = (c?.equipment ?? []).filter((e) => e.slot !== "SHIRT" && e.slot !== "TABARD");
+  // BiS 현황: 셔츠·휘장·탄환 제외 착용 장비의 주특성 순위 집계 (반지·장신구는 칸마다 따로)
+  const counted = (c?.equipment ?? []).filter((e) => !BIS_SKIP.has(e.slot));
   // 특성별 집계 — 직업 BiS 데이터의 모든 특성 (전 직업 공통)
   const countSpec = (spec: string): SpecCount => {
     const rs = counted.map((e) => bisRank(bis, spec, e.itemId)?.rank);
@@ -262,18 +315,14 @@ export function GearColumn({ c }: { c?: CharacterDetail }) {
   // 칸 배지: 활성 특성(주·부) 먼저, 이어서 직업의 나머지 모든 특성 (분노 전사도 방어 BiS 템이면 표시)
   const allSpecs = [...specs, ...Object.keys(bis?.specs ?? {}).filter((sp) => !specs.some((s) => s.spec === sp)).map((sp) => ({ label: "기타", spec: sp }))];
   const slot = (k: string, delay: number) => <Slot key={k} item={bySlot.get(k)} delay={delay} bis={bis} specs={allSpecs} owners={owners} />;
-  // 레이더: 캐릭터 자신의 능력치 분포 (5개 중 최댓값 기준)
-  const keys = ["attack_power", "strength_effective", "stamina_effective", "agility_effective", "intellect_effective"];
-  const own = keys.map((k) => num(c?.stats, k) ?? 0);
-  const ownMax = Math.max(1, ...own);
-  const rv = (k: string) => (num(c?.stats, k) ?? 0) / ownMax;
-  const radar = [
-    { label: "전투력", v: rv("attack_power") },
-    { label: "힘", v: rv("strength_effective") },
-    { label: "체력", v: rv("stamina_effective") },
-    { label: "민첩", v: rv("agility_effective") },
-    { label: "지능", v: rv("intellect_effective") },
-  ];
+  // 레이더: 장비 합산 능력치 (장비 + 착용 효과 + 마법부여) 상위 5축, 그중 최댓값 기준 (WEB_PROJECT 방식)
+  const gear = sumGear(c?.equipment);
+  const axes = topGearAxes(gear);
+  const gearMax = Math.max(1, ...axes.map((a) => a.total));
+  const radar: RadarValue[] = axes.map((a) => ({
+    label: a.l, v: a.total / gearMax, total: a.total,
+    base: gear.base[a.k] ?? 0, spell: gear.spell[a.k] ?? 0, ench: gear.ench[a.k] ?? 0, pct: gear.pct[a.k],
+  }));
 
   return (
     <div className="glass-panel no-scrollbar min-w-0 overflow-y-auto px-2.5 pb-4">
@@ -285,8 +334,15 @@ export function GearColumn({ c }: { c?: CharacterDetail }) {
           <Card label="기어스코어" value="—" help="Forever 산식 확정 후 측정 예정" />
         </div>
         <div className="rounded-[5px] border border-line bg-bg3 px-[10px] py-2">
-          <div className="text-[12px] font-bold tracking-[1px] text-tx2">장비 스탯</div>
-          <div key={c?.id} className="h-[120px]"><Radar values={radar} color={col} /></div>
+          <div className="flex items-center gap-1 text-[12px] font-bold tracking-[1px] text-tx2">
+            장비 스탯
+            <HoverTip label="장비 스탯 기준" tip="착용 장비의 능력치 + 착용 효과 + 영구 마법부여 합계 중 큰 순서 5개. 레벨·특성·버프로 오르는 능력치는 제외됩니다." className="rounded-full">
+              <HelpCircle className="h-3 w-3 text-tx3 transition-colors group-hover:text-tx group-focus:text-tx" />
+            </HoverTip>
+          </div>
+          <div key={c?.id} className="h-[120px]">
+            {radar.length >= 3 ? <Radar values={radar} color={col} /> : <div className="flex h-full items-center justify-center text-fl-xs text-tx3">장비 능력치 없음</div>}
+          </div>
         </div>
       </div>
 
