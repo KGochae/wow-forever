@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, HelpCircle, Link2, RotateCcw, Users, X } from "lucide-react";
+import { ChevronRight, HelpCircle, RotateCcw, Users, X } from "lucide-react";
 import { HoverTip } from "@/components/common/hover-tip";
 import type { Member } from "@/lib/wow";
 import { cn } from "@/lib/utils";
@@ -9,7 +9,7 @@ import {
   RAID_SIZE, ROLE_GROUPS, ROLE_GROUP_INFO, defaultSpecKey, evaluate, roleGroup, slotRole,
   type Groups, type RaidSlot, type RoleGroup,
 } from "@/lib/raid-synergy";
-import { decodeComp, emptyGroups, encodeComp, fromSlots, loadDraft, toSlots, writeDraft, type SavedComp } from "@/lib/raid-comp";
+import { decodeComp, emptyGroups, fromSlots, loadDraft, toSlots, writeDraft, type SavedComp } from "@/lib/raid-comp";
 import { RaidPool } from "./raid-pool";
 import { RaidGroup, type Pos } from "./raid-group";
 import { RaidSynergyPanel } from "./raid-synergy-panel";
@@ -174,15 +174,6 @@ export function RaidBuilder({ members, ranks, rankLabel, compParam, drawer, setD
     setTarget(null);
     setActiveComp(null);
   };
-  const copyLink = async () => {
-    const url = `${location.origin}/viewer?tab=raid&comp=${encodeComp(groups)}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      setToast("공유 링크를 복사했습니다");
-    } catch {
-      prompt("아래 링크를 복사하세요", url);
-    }
-  };
   const togglePanel = (p: Exclude<Panel, null>) => setPanel((cur) => (cur === p ? null : p));
 
   // ── 집계 ──
@@ -255,7 +246,6 @@ export function RaidBuilder({ members, ranks, rankLabel, compParam, drawer, setD
             {dirty && <HdBtn onClick={() => setPanel("save")} tone="orange">수정 저장</HdBtn>}
             <HdBtn onClick={() => togglePanel("synergy")} tone="green" active={panel === "synergy"}>공대 스킬 요약</HdBtn>
             <HdBtn onClick={() => togglePanel("save")} tone="blue" active={panel === "save"}>공대 저장 및 불러오기</HdBtn>
-            <HdBtn onClick={copyLink} tone="neutral" label="링크 복사"><Link2 className="h-[1.1em] w-[1.1em]" /><span className="hidden xl:inline">링크 복사</span></HdBtn>
             <HdBtn onClick={clear} tone="neutral" label="초기화"><RotateCcw className="h-[1.05em] w-[1.05em]" /><span className="hidden xl:inline">초기화</span></HdBtn>
           </div>
         </div>
