@@ -29,7 +29,7 @@ function Badge({ col, children }: { col: string; children: React.ReactNode }) {
 }
 
 /**
- * WEB_PROJECT BiS 배지 묶음 — [BIS #1](금색) / [Alt #n](회색) + [특성](연두, WEB_PROJECT Cat/Bear 자리)
+ * WEB_PROJECT BiS 배지 묶음 — [BIS #1](금색) / [BIS #n](회색) + [특성](연두, WEB_PROJECT Cat/Bear 자리)
  * 주특성·부특성 각각 순위가 있으면 특성마다 한 줄씩 세로로 (같은 특성이면 한 줄)
  */
 function BisBadges({ specs, ranks }: { specs: { spec: string }[]; ranks: (BisRank | null)[] }) {
@@ -40,7 +40,7 @@ function BisBadges({ specs, ranks }: { specs: { spec: string }[]; ranks: (BisRan
         if (!r) return null;
         return (
           <span key={s.spec} className="whitespace-nowrap">
-            <Badge col={bisColor(r.rank)}>{r.rank === 1 ? "BIS" : "Alt"} #{r.rank}</Badge>
+            <Badge col={bisColor(r.rank)}>BIS #{r.rank}</Badge>
             <Badge col="#a0e8b0">{s.spec}</Badge>
           </span>
         );
@@ -217,21 +217,21 @@ function Card({ label, value, help }: { label: string; value: React.ReactNode; h
   );
 }
 
-/** BiS 현황 막대 — 착용 장비(셔츠·휘장·탄환 제외) 중 BiS 1위(금색) · 그 외 순위 Alt(은색) · 순위 밖(빈칸)
+/** BiS 현황 막대 — 착용 장비(셔츠·휘장·탄환 제외) 중 BiS 순위 안(금색, 순위 무관) · 순위 밖(일반, 빈칸)
  *  기본 주특성 기준, 드롭다운으로 직업의 다른 특성 기준 선택 */
-const BIS_GOLD = "#ffd700", ALT_SILVER = "#c0c8d4";
-export interface SpecCount { spec: string; bis: number; alt: number }
+const BIS_GOLD = "#ffd700";
+export interface SpecCount { spec: string; bis: number }
 
-function BisBar({ id, spec, bis, alt, total, thin }: SpecCount & { id: string; total: number; thin?: boolean }) {
+function BisBar({ id, spec, bis, total, thin }: SpecCount & { id: string; total: number; thin?: boolean }) {
   const tt = useItemTooltip();
   const pct = (n: number) => (total ? (n / total) * 100 : 0);
+  const normal = Math.max(0, total - bis);
   // 숫자는 막대에 마우스를 올렸을 때만 (커서 툴팁)
   const tip = (
     <div className="text-[13px] font-bold leading-[1.6]">
       {thin && <div className="mb-0.5 text-[11px] text-tx2">{spec}</div>}
       <div className="flex justify-between gap-3" style={{ color: BIS_GOLD }}><span>BiS</span><span className="tabular-nums">{bis}</span></div>
-      <div className="flex justify-between gap-3" style={{ color: ALT_SILVER }}><span>Alt</span><span className="tabular-nums">{alt}</span></div>
-      <div className="flex justify-between gap-3 text-tx3"><span>일반</span><span className="tabular-nums">{Math.max(0, total - bis - alt)}</span></div>
+      <div className="flex justify-between gap-3 text-tx3"><span>일반</span><span className="tabular-nums">{normal}</span></div>
     </div>
   );
   return (
@@ -239,16 +239,14 @@ function BisBar({ id, spec, bis, alt, total, thin }: SpecCount & { id: string; t
     <div
       className={`cursor-help ${thin ? "-my-1 flex items-center gap-1.5 py-1" : "-my-1.5 py-1.5"}`}
       role="img"
-      aria-label={`${spec} BiS ${bis}개, Alt ${alt}개, 일반 ${Math.max(0, total - bis - alt)}개`}
+      aria-label={`${spec} BiS ${bis}개, 일반 ${normal}개`}
       onMouseEnter={(e) => tt.showNode(id, tip, e, 110)}
       onMouseMove={tt.move}
       onMouseLeave={tt.hide}
     >
       {thin && <span className="w-[42px] shrink-0 truncate text-[10px] font-semibold text-tx3">{spec}</span>}
       <div className={`flex w-full overflow-hidden rounded-full bg-white/[.07] ${thin ? "h-1.5" : "h-3"}`}>
-        <div className="h-full transition-[width] duration-700" style={{ width: `${pct(bis)}%`, background: BIS_GOLD, boxShadow: bis && !thin ? "0 0 6px rgba(255,215,0,.6)" : undefined }} />
-        <div className="h-full transition-[width] duration-700" style={{ width: `${pct(alt)}%`, background: ALT_SILVER }} />
-      </div>
+        <div className="h-full transition-[width] duration-700" style={{ width: `${pct(bis)}%`, background: BIS_GOLD, boxShadow: bis && !thin ? "0 0 6px rgba(255,215,0,.6)" : undefined }} />      </div>
     </div>
   );
 }
@@ -285,7 +283,7 @@ function BisStatus({ counts, mainSpec, total }: { counts: SpecCount[]; mainSpec?
           cur && <span className="truncate text-[10.5px] font-semibold tracking-normal text-tx3">{cur.spec}</span>
         )}
       </div>
-      <BisBar id="bis-status" {...(cur ?? { spec: "", bis: 0, alt: 0 })} total={total} />
+      <BisBar id="bis-status" {...(cur ?? { spec: "", bis: 0 })} total={total} />
     </div>
   );
 }
@@ -306,7 +304,7 @@ export function GearColumn({ c }: { c?: CharacterDetail }) {
   // 특성별 집계 — 직업 BiS 데이터의 모든 특성 (전 직업 공통)
   const countSpec = (spec: string): SpecCount => {
     const rs = counted.map((e) => bisRank(bis, spec, e.itemId)?.rank);
-    return { spec, bis: rs.filter((r) => r === 1).length, alt: rs.filter((r) => r != null && r > 1).length };
+    return { spec, bis: rs.filter((r) => r != null).length };
   };
   // 주특성 먼저, 이어서 BiS 데이터의 나머지 특성
   // 드루이드 야성은 곰(야성(곰)) 목록을 맨 앞·기본값으로
